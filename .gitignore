@@ -1,0 +1,35 @@
+# Local scans, exports, and user film data (NEVER commit!)
+scans/*
+!scans/README.txt
+exports/*
+!exports/README.txt
+
+# Model weights & virtual environments
+models/*.pt
+models/*.pth
+models/*.onnx
+gpu-engine/.venv/
+.venv/
+
+# Python / Rust build artifacts
+__pycache__/
+*.py[cod]
+target/
+*.bak
+
+# Logs & local runtime state
+*.log
+nkscan_debug.log
+studio_state.json
+prescan_meta.json
+roll_discovery.bin
+
+# Large image dumps
+*.tif
+*.tiff
+*.rgbi
+
+# Social media kits & packaged zips
+xhs_post_kit*/
+dist/
+*.zip

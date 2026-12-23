@@ -1,0 +1,22 @@
+[project]
+name = "coolscan5000-studio"
+version = "0.5.0"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "mcp>=2.0.0",
+    "nkscan>=0.21.1",
+    "numpy>=2.0",
+    "pydantic>=2.7.0",
+    "starlette>=0.40",
+    "tifffile>=2024.1",
+    "torch>=2.5",
+    "uvicorn>=0.30",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }

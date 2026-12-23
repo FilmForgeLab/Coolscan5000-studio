@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "coolscan5000": {
+      "command": "<解压路径>/gpu-engine/.venv/Scripts/python.exe",
+      "args": [
+        "<解压路径>/mcp-server/coolscan_mcp.py"
+      ],
+      "env": {
+        "COOLSCAN_MODE": "hardware",
+        "COOLSCAN_ROLL_DIR": "<解压路径>/scans/default_roll"
+      }
+    }
+  }
+}

@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Coolscan 5000 Studio — RTX 4090 实时暗房</title>
+<style>
+  :root {
+    --bg: #0c0e12;
+    --panel: #141820;
+    --panel-2: #1a202b;
+    --border: #252d3a;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --amber: #f0a500;
+    --green: #3fb950;
+    --red: #f85149;
+    --cyan: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .app { display: grid; grid-template-rows: 46px 1fr; height: 100vh; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+  .brand-badge {
+    width: 10px; height: 10px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 10px rgba(240, 165, 0, 0.7);
+  }
+  .pills { display: flex; align-items: center; gap: 7px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill select {
+    background: transparent; color: var(--text); border: none; padding: 0;
+    font-size: 11px; width: auto; cursor: pointer; outline: none;
+  }
+  .pill select option { background: var(--panel); color: var(--text); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .dot.off { background: var(--red); }
+  .hdr-actions { display: flex; gap: 6px; }
+
+  .workspace { display: grid; grid-template-columns: 208px 1fr 318px; min-height: 0; }
+
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sec-title {
+    padding: 10px 12px 8px; font-size: 11px; font-weight: 600;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px;
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .frame-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .frame-card {
+    padding: 9px 10px; border-radius: 8px; background: var(--panel-2);
+    border: 1px solid var(--border); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .frame-card:hover { border-color: #3a4659; }
+  .frame-card.active { border-color: var(--amber); background: rgba(240, 165, 0, 0.08); }
+  .fc-top { display: flex; justify-content: space-between; font-weight: 600; font-size: 12.5px; }
+  .fc-meta { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; justify-content: space-between; }
+  .sidebar-foot { padding: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+
+  .viewport { position: relative; background: #090b0e; overflow: hidden; min-width: 0; }
+  .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #overlayCanvas { pointer-events: auto; cursor: grab; }
+  #overlayCanvas.brush { cursor: none; }
+  #overlayCanvas.grabbing { cursor: grabbing; }
+  .loading-banner {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(20, 24, 32, 0.92); border: 1px solid var(--amber);
+    color: var(--text); padding: 6px 14px; border-radius: 999px; font-size: 12px;
+    pointer-events: none; opacity: 0; transition: opacity 0.18s;
+  }
+  .loading-banner.show { opacity: 1; }
+  .toolbar {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 5px; padding: 6px 9px;
+    background: rgba(20, 24, 32, 0.92); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    flex-wrap: nowrap;
+  }
+  .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+  .inspector {
+    background: var(--panel); border-left: 1px solid var(--border);
+    overflow-y: auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .group {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px;
+  }
+  .group h3 {
+    margin: 0 0 8px; font-size: 11px; font-weight: 650; color: var(--muted);
+    letter-spacing: 0.4px; text-transform: uppercase;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .row:last-child { margin-bottom: 0; }
+  select, input[type="number"] {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  }
+  .chk {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; user-select: none;
+  }
+  .chk input { accent-color: var(--amber); }
+  .slider-row { margin-bottom: 6px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-hdr { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 2px; }
+  .slider-hdr span:last-child { color: var(--cyan); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--amber); cursor: pointer; height: 4px; }
+  button {
+    background: #202736; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 9px; font-size: 12px; cursor: pointer;
+    transition: background 0.12s, border-color 0.12s; white-space: nowrap;
+  }
+  button:hover { background: #293245; border-color: #3d4a61; }
+  button.primary { background: var(--amber); color: #111; border-color: var(--amber); font-weight: 600; }
+  button.primary:hover { background: #ffb71b; }
+  button.active { background: rgba(240, 165, 0, 0.18); border-color: var(--amber); color: var(--amber); }
+  button.danger { border-color: rgba(248, 81, 73, 0.45); color: #ff8c85; }
+  button.full { width: 100%; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px;
+    font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .stats-grid b { color: var(--text); font-weight: 500; }
+  #histCanvas {
+    width: 100%; height: 92px; display: block; border-radius: 6px;
+    background: #0d1016; border: 1px solid var(--border);
+  }
+  .hist-meta {
+    display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted);
+    margin-top: 4px; font-variant-numeric: tabular-nums;
+  }
+  .toast {
+    position: fixed; right: 334px; top: 58px; z-index: 50;
+    background: #1c222e; border: 1px solid var(--border); border-left: 3px solid var(--amber);
+    padding: 8px 12px; border-radius: 6px; font-size: 12px;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 380px;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Live Scan Progress Bar */
+  .scan-prog {
+    position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 120;
+    width: min(640px, 86vw); background: rgba(16, 20, 27, 0.96); backdrop-filter: blur(10px);
+    border: 1px solid var(--amber); border-radius: 12px; padding: 9px 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); display: none; flex-direction: column; gap: 6px;
+  }
+  .scan-prog.show { display: flex; }
+  .sp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+  .sp-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sp-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); flex-shrink: 0; animation: spPulse 1.2s infinite; }
+  @keyframes spPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .sp-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+  .sp-pct { font-size: 14px; font-weight: 700; color: var(--amber); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .sp-track { height: 7px; border-radius: 999px; background: #0a0d12; border: 1px solid var(--border); overflow: hidden; }
+  .sp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--amber), var(--cyan)); transition: width 0.25s ease; }
+  .sp-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* Persistent Prescan Lightbox Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100; background: rgba(7, 9, 13, 0.86);
+    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .prescan-modal {
+    width: min(1260px, 95vw); height: min(860px, 91vh);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+  }
+  .pm-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--panel-2);
+  }
+  .pm-title { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
+  .pm-tools {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    padding: 9px 16px; border-bottom: 1px solid var(--border); background: rgba(12, 14, 18, 0.55);
+  }
+  .pm-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+  .pm-empty {
+    height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; color: var(--muted); text-align: center;
+  }
+  .ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(194px, 1fr)); gap: 12px; }
+  .ps-tile {
+    position: relative; background: #090c11; border: 2px solid var(--border); border-radius: 10px;
+    overflow: hidden; cursor: pointer; transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
+    user-select: none;
+  }
+  .ps-tile:hover { border-color: #465369; transform: translateY(-1px); }
+  .ps-tile.selected { border-color: var(--amber); box-shadow: 0 0 0 1px rgba(240, 165, 0, 0.45), 0 6px 18px rgba(240, 165, 0, 0.12); }
+  .ps-canvas-wrap { position: relative; width: 100%; aspect-ratio: 3 / 2; background: #05070a; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .ps-canvas-wrap canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .ps-badge-l {
+    position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(12, 14, 18, 0.85); border: 1px solid rgba(255,255,255,0.14);
+    font-size: 11px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums;
+  }
+  .ps-badge-r {
+    position: absolute; top: 6px; right: 6px; padding: 2px 7px; border-radius: 6px;
+    font-size: 10.5px; font-weight: 600;
+  }
+  .ps-badge-r.done { background: rgba(14, 38, 22, 0.92); border: 1px solid #3fb950; color: #7ee787; }
+  .ps-badge-r.sel { background: rgba(240, 165, 0, 0.92); color: #111; border: 1px solid var(--amber); }
+  .ps-foot {
+    padding: 6px 8px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: var(--muted); background: var(--panel-2); border-top: 1px solid var(--border);
+  }
+  .ps-open-btn { padding: 1px 6px; font-size: 10.5px; border-radius: 4px; }
+  .pm-foot {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 11px 16px; border-top: 1px solid var(--border); background: var(--panel-2);
+  }
+  .pm-opts { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 12px; }
+  .pm-opts select { width: auto; padding: 4px 8px; }
+  .eta-pill {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px;
+    background: #0c0f14; border: 1px solid var(--border); color: var(--cyan); font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-badge"></div>
+      <span>Coolscan 5000 Studio</span>
+    </div>
+    <div class="pills">
+      <div class="pill"><span class="dot" id="hwDot"></span><span id="hwText">探测设备中…</span></div>
+      <div class="pill" id="gpuPill">RTX 4090</div>
+      <div class="pill" id="resPill">预览:
+        <select id="previewResSelect">
+          <option value="3000" selected>3K 抗锯齿</option>
+          <option value="6000">6K 原生 (23.5MP)</option>
+        </select>
+      </div>
+      <div class="pill" id="rendererPill">GPU Init…</div>
+      <div class="pill" id="fpsPill">-- FPS</div>
+    </div>
+    <div class="hdr-actions">
+      <button id="btnOpenPrescan" title="查看保存的整卷预扫图并勾选帧做高精度扫描">预扫选片</button>
+      <button id="btnRefreshFrames">刷新胶卷</button>
+      <button id="btnExportFrame">导出当前 TIFF</button>
+      <button class="primary" id="btnExportRoll">导出整卷 16-bit</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="sec-title" style="padding-bottom:6px;">
+        <span>胶卷</span>
+        <button id="btnNewRoll" style="padding:1px 7px; font-size:11px;" title="新建胶卷目录">＋ 新卷</button>
+      </div>
+      <div style="padding:0 10px 8px; border-bottom:1px solid var(--border);">
+        <select id="rollSelect" style="width:100%; font-size:11.5px;"></select>
+      </div>
+      <div class="sec-title">
+        <span>已扫描帧</span>
+        <span id="frameCount">0</span>
+      </div>
+      <div class="frame-list" id="frameList"></div>
+      <div class="sidebar-foot">
+        <button class="full" id="btnOpenPrescanSide">预扫选片</button>
+        <button class="full" id="btnScanNext">扫下一帧 (nkscan)</button>
+        <div class="row" style="margin:0; font-size:11px; color:var(--muted); gap:6px;">
+          <label style="display:flex; align-items:center; gap:4px; flex:1;">帧号
+            <input type="number" id="scanFrameNum" value="6" min="1" max="40" style="width:52px; padding:3px 5px;" />
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; flex:1; justify-content:flex-end;" title="硬件多采样次数（4000 DPI+IR）：1x≈1分钟/帧，2x≈2分钟/帧，4x≈4分钟/帧，8x≈8分钟/帧，16x≈16分钟/帧。倍数越高暗部噪点越低。">采样
+            <select id="scanSamples" style="width:58px; padding:3px 4px;">
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+              <option value="4" selected>4x</option>
+              <option value="8">8x</option>
+              <option value="16">16x</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <main class="viewport" id="viewport">
+      <canvas id="gpuCanvas"></canvas>
+      <canvas id="overlayCanvas"></canvas>
+      <div class="loading-banner" id="loadingBanner">正在 RTX 4090 上处理…</div>
+      <div class="toolbar">
+        <button id="btnZoomFit" title="适应窗口 (0)">适应</button>
+        <button id="btnZoom100">100%</button>
+        <button id="btnZoom200">200%</button>
+        <div class="tb-sep"></div>
+        <button id="btnRotLeft" title="左转 90° (L)">↺</button>
+        <button id="btnRotRight" title="右转 90° (R)">↻</button>
+        <button id="btnCropToggle" class="active" title="自动裁去黑边与片边">裁边</button>
+        <div class="tb-sep"></div>
+        <button id="btnCompare" title="对比除尘前 (按住 Space)">A/B</button>
+        <button id="btnSplit">分屏</button>
+        <button id="btnMaskToggle">IR 掩码</button>
+        <div class="tb-sep"></div>
+        <button id="btnToolView" class="active">漫游</button>
+        <button id="btnToolErase">擦除误杀</button>
+        <button id="btnToolAdd">补标灰尘</button>
+      </div>
+    </main>
+
+    <aside class="inspector">
+      <div class="group">
+        <h3>实时直方图 <span id="histClipWarn" style="color:var(--amber); font-weight:500;">—</span></h3>
+        <canvas id="histCanvas" width="290" height="92"></canvas>
+        <div class="hist-meta">
+          <span id="histShadow">暗部裁切 0.0%</span>
+          <span id="histTexInfo">—</span>
+          <span id="histHighlight">高光裁切 0.0%</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>胶片与反相预设</h3>
+        <div class="row"><select id="profileSelect"></select></div>
+        <div class="row">
+          <select id="filmTypeSelect">
+            <option value="negative">彩色负片 (实时物理反相)</option>
+            <option value="negative_raw">负片正扫 (保留橙罩线性 16-bit)</option>
+            <option value="positive">彩色正片 / 幻灯片 (E-6)</option>
+            <option value="mono">黑白银盐 (自动关闭 IR)</option>
+          </select>
+        </div>
+        <div id="profileMetaHint" style="font-size:10.5px; color:var(--muted); line-height:1.45; margin-top:4px;"></div>
+      </div>
+
+      <div class="group">
+        <h3>实时 GPU 调色 <button id="btnResetGrade" style="padding:2px 6px; font-size:10.5px;">重置</button></h3>
+        <div id="slidersContainer"></div>
+      </div>
+
+      <div class="group">
+        <h3>画幅裁边与旋转 <span id="rotLabel">0°</span></h3>
+        <div class="row" style="justify-content:space-between;">
+          <label class="chk"><input type="checkbox" id="chkAutoCrop" checked /> 自动裁去片夹黑边/片边</label>
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>裁边内缩 (px)</span><span id="valCropInset">8</span></div>
+          <input type="range" id="cropInset" min="0" max="80" step="2" value="8" />
+        </div>
+        <div class="btn-grid">
+          <button id="btnRotLeftSide">↺ 左转 90°</button>
+          <button id="btnRotRightSide">↻ 右转 90°</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>IR 掩码精修 &amp; LaMa 大划痕</h3>
+        <div class="row" style="justify-content:space-between;">
+          <label class="chk"><input type="checkbox" id="chkUseLama" checked /> 启用 big-lama 大划痕修复</label>
+          <span id="lamaBadge" style="font-size:10.5px; color:var(--cyan);">0 块</span>
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>掩码叠加透明度</span><span id="valMaskAlpha">0.70</span></div>
+          <input type="range" id="maskAlpha" min="0" max="1" step="0.02" value="0.70" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>笔刷半径</span><span id="valBrushRad">0.022</span></div>
+          <input type="range" id="brushRad" min="0.004" max="0.08" step="0.002" value="0.022" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>缺陷阈值 τ</span><span id="valDefectTau">0.30</span></div>
+          <input type="range" id="defectTau" min="0.16" max="0.65" step="0.01" value="0.30" />
+        </div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="primary" id="btnApplyBrush">应用笔刷 (0)</button>
+          <button id="btnRecomputeMask">重算掩码</button>
+          <button class="danger" id="btnResetMask">清空笔刷</button>
+          <button id="btnSaveGrade">保存调色</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>整卷色彩一致性</h3>
+        <div class="btn-grid">
+          <button id="btnLockAnchors">锁定本帧片基</button>
+          <button id="btnClearAnchors">解除锁定</button>
+        </div>
+        <button class="full" id="btnApplyRollGrade" style="margin-top:6px;">应用当前调色至整卷</button>
+      </div>
+
+      <div class="group">
+        <h3>本地 Qwen4 视觉质检 <span id="qwenBadge" style="font-size:10px; color:var(--muted); font-weight:500;">检测中…</span></h3>
+        <div class="btn-grid">
+          <button id="btnQwenInspect" title="纯 CPU 送入本地 Qwen4 检查主体、旋转、对焦与采样建议">质检当前帧</button>
+          <button id="btnQwenCropQA" title="生成 512×512 三联切片检查除尘误杀或涂抹">切片查误杀</button>
+          <button id="btnQwenApplyRot" disabled title="按 Qwen4 建议顺时针旋转摆正当前帧">应用旋转</button>
+          <button id="btnQwenPlanRoll" title="读取整卷总览图生成质量优先扫描计划">整卷规划</button>
+        </div>
+        <div id="qwenResult" style="margin-top:7px; padding:7px 8px; border-radius:6px; background:#0b0e12; border:1px solid var(--border); font-size:11px; line-height:1.5; color:var(--muted); min-height:38px;">
+          点击上方按钮调用本地 Strata Qwen4（0 云端算力）。切帧/导出时会自动弹性借还显存。
+        </div>
+      </div>
+
+      <div class="group">
+        <h3>遥测指标</h3>
+        <div class="stats-grid" id="statsGrid">
+          <span>分辨率</span><b>—</b>
+          <span>GPU 耗时</span><b>—</b>
+          <span>显存峰值</span><b>—</b>
+          <span>IR 偏移</span><b>—</b>
+          <span>漏光 R²</span><b>—</b>
+          <span>掩码占比</span><b>—</b>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- Live Scan Progress Overlay -->
+<div class="scan-prog" id="scanProgBar">
+  <div class="sp-top">
+    <div class="sp-left">
+      <div class="sp-pulse" id="spPulse"></div>
+      <span class="sp-msg" id="spMsg">准备扫描…</span>
+    </div>
+    <span class="sp-pct" id="spPct">0.0%</span>
+    <button class="danger" id="btnCancelScan" style="padding:2px 9px; font-size:11px;">中止</button>
+  </div>
+  <div class="sp-track"><div class="sp-fill" id="spFill"></div></div>
+  <div class="sp-sub">
+    <span id="spBytes">0.0 / 0.0 MB</span>
+    <span id="spPhase">—</span>
+    <span id="spTime">0.0s</span>
+  </div>
+</div>
+
+<!-- Persistent Prescan Selection Modal -->
+<div class="modal-backdrop" id="prescanModal">
+  <div class="prescan-modal">
+    <div class="pm-hdr">
+      <div class="pm-title">
+        <span>预扫选片工作台</span>
+        <span class="pill" id="pmRollPill">—</span>
+        <span class="pill" id="pmStatsPill">0 帧</span>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="btnRunPrescan">重新预扫整卷</button>
+        <button id="btnClosePrescan">× 关闭</button>
+      </div>
+    </div>
+    <div class="pm-tools">
+      <button id="btnPsSelUnscanned">全选未扫</button>
+      <button id="btnPsSelAll">全选全部</button>
+      <button id="btnPsSelNone">清空选择</button>
+      <div class="tb-sep"></div>
+      <label class="chk"><input type="checkbox" id="chkPsInvert" checked /> 正像反相预览</label>
+      <button id="btnPsRotate" title="仅旋转预扫缩略图浏览方向，不影响原片">旋转预览 0°</button>
+      <span style="margin-left:auto; font-size:11px; color:var(--muted);">点击勾选 / Shift+点击连选 · 绿色「已扫」可直达暗房</span>
+    </div>
+    <div class="pm-body" id="pmBody">
+      <div class="pm-empty" id="pmEmpty">
+        <div style="font-size:15px; color:var(--text); font-weight:600;">当前胶卷还没有留存的预扫图</div>
+        <div>点击上方「重新预扫整卷」约 40~60 秒即可生成整卷缩略图并永久保存在胶卷目录中</div>
+        <button class="primary" id="btnRunPrescanEmpty">立即预扫整卷</button>
+      </div>
+      <div class="ps-grid" id="psGrid" style="display:none;"></div>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-opts">
+        <label style="display:flex; align-items:center; gap:5px;">分辨率
+          <select id="psDpiSelect">
+            <option value="4000" selected>4000 DPI</option>
+            <option value="2000">2000 DPI</option>
+            <option value="1000">1000 DPI</option>
+          </select>
+        </label>
+        <label style="display:flex; align-items:center; gap:5px;" title="硬件多采样：多次读取同一扫描行取平均以降低暗部噪点">采样
+          <select id="psSamplesSelect">
+            <option value="1">1x (≈1分钟/帧)</option>
+            <option value="2">2x (≈2分钟/帧)</option>
+            <option value="4" selected>4x (≈4分钟/帧)</option>
+            <option value="8">8x (≈8分钟/帧)</option>
+            <option value="16">16x (≈16分钟/帧)</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="chkPsIR" checked /> IR 红外除尘</label>
+        <label class="chk"><input type="checkbox" id="chkPsLockAE" checked /> 锁首帧曝光</label>
+        <label class="chk"><input type="checkbox" id="chkPsEject" /> 扫完退片</label>
+        <span class="eta-pill" id="psEtaPill">已选 0 帧</span>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="primary" id="btnStartBatchScan" disabled>高精度扫描已选 (0 帧)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SLIDER_DEFS = [
+  { key: "exposure_ev", label: "曝光 EV", min: -2.0, max: 2.0, step: 0.02, def: -0.35 },
+  { key: "contrast", label: "对比度", min: 0.6, max: 1.6, step: 0.01, def: 1.0 },
+  { key: "temperature", label: "色温 (冷↔暖)", min: -1.0, max: 1.0, step: 0.01, def: 0.0 },
+  { key: "tint", label: "色调 (绿↔品)", min: -1.0, max: 1.0, step: 0.01, def: 0.0 },
+  { key: "saturation", label: "饱和度", min: 0.0, max: 2.0, step: 0.02, def: 1.18 },
+  { key: "black_point", label: "黑场偏移", min: -0.25, max: 0.25, step: 0.005, def: 0.0 },
+  { key: "white_point", label: "白场跨度", min: 0.65, max: 1.6, step: 0.01, def: 1.0 },
+  { key: "shoulder_rolloff", label: "高光滚落", min: 0.5, max: 1.6, step: 0.01, def: 1.08 },
+  { key: "toe_softness", label: "暗部趾部", min: 0.01, max: 0.18, step: 0.005, def: 0.055 },
+  { key: "sharpen", label: "锐化 (USM)", min: 0.0, max: 1.5, step: 0.05, def: 0.25 },
+];
+
+const state = {
+  profiles: {},
+  frames: [],
+  activeFrame: null,
+  stats: null,
+  rollAnchors: null,
+  grade: {},
+  texW: 1,
+  texH: 1,
+  fullW: 5958,
+  fullH: 3946,
+  previewMaxDim: 3000,
+  rotation: 0,
+  autoCrop: true,
+  cropInsetPx: 8,
+  useLama: true,
+  histSample: null, // Float32Array RGB subsample for 60Hz live histogram
+  histDirty: true,
+  lastHistDraw: 0,
+  view: { zoom: 1, panX: 0, panY: 0 },
+  showDirty: false,
+  splitMode: false,
+  splitPos: 0.5,
+  showMask: false,
+  maskAlpha: 0.70,
+  tool: "view",
+  brushRad: 0.022,
+  pendingErase: [],
+  pendingAdd: [],
+  mouseScreen: null,
+  isDragging: false,
+  lastDrag: { x: 0, y: 0 },
+  isPainting: false,
+  spaceHeld: false,
+  backend: null,
+  fpsFrames: 0,
+  fpsTime: performance.now(),
+};
+
+const gpuCanvas = document.getElementById("gpuCanvas");
+const overlayCanvas = document.getElementById("overlayCanvas");
+const octx = overlayCanvas.getContext("2d");
+const histCanvas = document.getElementById("histCanvas");
+const hctx = histCanvas.getContext("2d");
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function setLoading(on, text = "正在 RTX 4090 上处理…") {
+  const el = document.getElementById("loadingBanner");
+  el.textContent = text; el.classList.toggle("show", on);
+}
+
+function buildHistSample(u16Buf, w, h) {
+  const u16 = new Uint16Array(u16Buf);
+  const step = Math.max(1, Math.ceil(Math.max(w, h) / 180));
+  const sw = Math.floor(w / step);
+  const sh = Math.floor(h / step);
+  const out = new Float32Array(sw * sh * 3);
+  const inv = 1 / 65535;
+  let p = 0;
+  const [x0, y0, x1, y1] = getCropRectNorm();
+  for (let sy = 0; sy < sh; sy++) {
+    const ny = (sy * step) / h;
+    if (ny < y0 || ny > y1) continue;
+    for (let sx = 0; sx < sw; sx++) {
+      const nx = (sx * step) / w;
+      if (nx < x0 || nx > x1) continue;
+      const idx = (sy * step * w + sx * step) * 4;
+      out[p++] = u16[idx] * inv;
+      out[p++] = u16[idx + 1] * inv;
+      out[p++] = u16[idx + 2] * inv;
+    }
+  }
+  state.histSample = out.subarray(0, p);
+  state.histDirty = true;
+}
+
+function drawHistogram() {
+  if (!state.histSample || !state.stats) return;
+  const now = performance.now();
+  if (!state.histDirty && now - state.lastHistDraw < 100) return;
+  state.histDirty = false;
+  state.lastHistDraw = now;
+
+  const s = state.stats;
+  const g = state.grade;
+  const anc = s.anchors || { t_base: [1,1,1], d_black: [0,0,0], d_white: [1,1,1] };
+  const m = s.crosstalk_matrix || [[1,0,0],[0,1,0],[0,0,1]];
+  const wb = s.wb_density_shift || [0,0,0];
+  const isNeg = s.film_type === "negative";
+  const tt0 = 0.08 * (g.temperature ?? 0) + 0.04 * (g.tint ?? 0);
+  const tt1 = -0.06 * (g.tint ?? 0);
+  const tt2 = -0.08 * (g.temperature ?? 0) + 0.04 * (g.tint ?? 0);
+  const span0 = Math.max(0.35, anc.d_white[0] - anc.d_black[0]) * Math.max(0.4, g.white_point ?? 1);
+  const span1 = Math.max(0.35, anc.d_white[1] - anc.d_black[1]) * Math.max(0.4, g.white_point ?? 1);
+  const span2 = Math.max(0.35, anc.d_white[2] - anc.d_black[2]) * Math.max(0.4, g.white_point ?? 1);
+  const bp = g.black_point ?? 0;
+  const expScale = Math.pow(2, (g.exposure_ev ?? 0) * 0.55);
+  const gm = Math.max(0.3, (g.gamma_contrast ?? 1.55) * (g.contrast ?? 1));
+  const toe = g.toe_softness ?? 0.055;
+  const sh = g.shoulder_rolloff ?? 1.08;
+  const sat = g.saturation ?? 1.0;
+
+  const rB = new Uint32Array(256), gB = new Uint32Array(256), bB = new Uint32Array(256), lB = new Uint32Array(256);
+  const src = state.histSample;
+  const nPix = src.length / 3;
+  let shClip = 0, hiClip = 0;
+
+  for (let i = 0; i < src.length; i += 3) {
+    let y0 = src[i], y1 = src[i + 1], y2 = src[i + 2];
+    if (isNeg) {
+      const d0 = Math.min(3.8, Math.max(-0.05, -Math.log10(Math.max(1e-5, y0) / Math.max(1e-4, anc.t_base[0]))));
+      const d1 = Math.min(3.8, Math.max(-0.05, -Math.log10(Math.max(1e-5, y1) / Math.max(1e-4, anc.t_base[1]))));
+      const d2 = Math.min(3.8, Math.max(-0.05, -Math.log10(Math.max(1e-5, y2) / Math.max(1e-4, anc.t_base[2]))));
+      const c0 = m[0][0]*d0 + m[0][1]*d1 + m[0][2]*d2 + wb[0] + tt0;
+      const c1 = m[1][0]*d0 + m[1][1]*d1 + m[1][2]*d2 + wb[1] + tt1;
+      const c2 = m[2][0]*d0 + m[2][1]*d1 + m[2][2]*d2 + wb[2] + tt2;
+      const x0 = Math.min(1.35, Math.max(0, ((c0 - anc.d_black[0]) / span0 - bp) * expScale));
+      const x1 = Math.min(1.35, Math.max(0, ((c1 - anc.d_black[1]) / span1 - bp) * expScale));
+      const x2 = Math.min(1.35, Math.max(0, ((c2 - anc.d_black[2]) / span2 - bp) * expScale));
+      const p0 = Math.pow(x0, gm), p1 = Math.pow(x1, gm), p2 = Math.pow(x2, gm);
+      y0 = p0 / (p0 + Math.pow(Math.max(0, sh * Math.max(0, 1 - x0) + toe), gm) + 1e-6);
+      y1 = p1 / (p1 + Math.pow(Math.max(0, sh * Math.max(0, 1 - x1) + toe), gm) + 1e-6);
+      y2 = p2 / (p2 + Math.pow(Math.max(0, sh * Math.max(0, 1 - x2) + toe), gm) + 1e-6);
+      const lum = 0.2126 * y0 + 0.7152 * y1 + 0.0722 * y2;
+      y0 = Math.min(1, Math.max(0, lum + (y0 - lum) * sat));
+      y1 = Math.min(1, Math.max(0, lum + (y1 - lum) * sat));
+      y2 = Math.min(1, Math.max(0, lum + (y2 - lum) * sat));
+    }
+    const s0 = y0 <= 0.0031308 ? 12.92 * y0 : 1.055 * Math.pow(Math.max(1e-7, y0), 1/2.4) - 0.055;
+    const s1 = y1 <= 0.0031308 ? 12.92 * y1 : 1.055 * Math.pow(Math.max(1e-7, y1), 1/2.4) - 0.055;
+    const s2 = y2 <= 0.0031308 ? 12.92 * y2 : 1.055 * Math.pow(Math.max(1e-7, y2), 1/2.4) - 0.055;
+    const ir = Math.min(255, Math.max(0, Math.round(s0 * 255)));
+    const ig = Math.min(255, Math.max(0, Math.round(s1 * 255)));
+    const ib = Math.min(255, Math.max(0, Math.round(s2 * 255)));
+    const il = Math.min(255, Math.max(0, Math.round(0.2126 * ir + 0.7152 * ig + 0.0722 * ib)));
+    rB[ir]++; gB[ig]++; bB[ib]++; lB[il]++;
+    if (il <= 2) shClip++;
+    if (il >= 253) hiClip++;
+  }
+
+  let mx = 1;
+  for (let i = 2; i < 254; i++) mx = Math.max(mx, rB[i], gB[i], bB[i], lB[i]);
+  const W = histCanvas.width, H = histCanvas.height;
+  hctx.clearRect(0, 0, W, H);
+  // subtle grid
+  hctx.strokeStyle = "rgba(255,255,255,0.06)";
+  for (let k = 1; k < 4; k++) { hctx.beginPath(); hctx.moveTo(W * k / 4, 0); hctx.lineTo(W * k / 4, H); hctx.stroke(); }
+
+  const drawCurve = (bins, stroke, fill) => {
+    hctx.beginPath(); hctx.moveTo(0, H);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 255) * W;
+      const y = H - Math.min(1, bins[i] / mx) * (H - 6);
+      hctx.lineTo(x, y);
+    }
+    hctx.lineTo(W, H); hctx.closePath();
+    if (fill) { hctx.fillStyle = fill; hctx.fill(); }
+    hctx.strokeStyle = stroke; hctx.lineWidth = 1; hctx.stroke();
+  };
+  drawCurve(rB, "rgba(248,81,73,0.8)", "rgba(248,81,73,0.16)");
+  drawCurve(gB, "rgba(63,185,80,0.8)", "rgba(63,185,80,0.16)");
+  drawCurve(bB, "rgba(88,166,255,0.8)", "rgba(88,166,255,0.16)");
+  drawCurve(lB, "rgba(230,237,243,0.65)", null);
+
+  const sp = (shClip * 100 / Math.max(1, nPix)).toFixed(1);
+  const hp = (hiClip * 100 / Math.max(1, nPix)).toFixed(1);
+  document.getElementById("histShadow").textContent = `暗部裁切 ${sp}%`;
+  document.getElementById("histHighlight").textContent = `高光裁切 ${hp}%`;
+  document.getElementById("histClipWarn").textContent = (shClip / nPix > 0.03 || hiClip / nPix > 0.03) ? "⚠ 裁切" : "正常";
+}
+
+function getCropRectNorm() {
+  if (!state.autoCrop || !state.stats?.active_bounds_xyxy) return [0, 0, 1, 1];
+  const [x0, y0, x1, y1] = state.stats.active_bounds_xyxy;
+  const fw = Math.max(1, state.fullW), fh = Math.max(1, state.fullH);
+  const ins = state.cropInsetPx;
+  const cx0 = Math.min(x0 + ins, x1 - 64) / fw;
+  const cy0 = Math.min(y0 + ins, y1 - 64) / fh;
+  const cx1 = Math.max(x1 - ins, x0 + ins + 64) / fw;
+  const cy1 = Math.max(y1 - ins, y0 + ins + 64) / fh;
+  return [cx0, cy0, cx1, cy1];
+}
+
+function getDisplayAspect() {
+  const [cx0, cy0, cx1, cy1] = getCropRectNorm();
+  let dw = (cx1 - cx0) * state.fullW;
+  let dh = (cy1 - cy0) * state.fullH;
+  if (state.rotation === 90 || state.rotation === 270) { const t = dw; dw = dh; dh = t; }
+  return dw / Math.max(1, dh);
+}
+
+function getFitParams() {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = overlayCanvas.width / dpr;
+  const ch = overlayCanvas.height / dpr;
+  const imgAspect = getDisplayAspect();
+  const vpAspect = cw / Math.max(1, ch);
+  let fitW = 1, fitH = 1;
+  if (imgAspect > vpAspect) fitH = vpAspect / imgAspect;
+  else fitW = imgAspect / vpAspect;
+  return { cw, ch, fitW, fitH, dpr };
+}
+
+// Convert screen CSS pixel -> unrotated full texture normalized UV [0..1]
+function screenToTexNorm(sx, sy) {
+  const { cw, ch, fitW, fitH } = getFitParams();
+  const u = sx / cw, v = sy / ch;
+  const du = (u - 0.5 - state.view.panX / cw) / (fitW * state.view.zoom) + 0.5;
+  const dv = (v - 0.5 - state.view.panY / ch) / (fitH * state.view.zoom) + 0.5;
+  // Unrotate display UV -> cropped UV
+  let ru = du, rv = dv;
+  if (state.rotation === 90) { ru = dv; rv = 1.0 - du; }
+  else if (state.rotation === 180) { ru = 1.0 - du; rv = 1.0 - dv; }
+  else if (state.rotation === 270) { ru = 1.0 - dv; rv = du; }
+  const [cx0, cy0, cx1, cy1] = getCropRectNorm();
+  return { x: cx0 + ru * (cx1 - cx0), y: cy0 + rv * (cy1 - cy0) };
+}
+
+function texNormToScreen(tx, ty) {
+  const { cw, ch, fitW, fitH } = getFitParams();
+  const [cx0, cy0, cx1, cy1] = getCropRectNorm();
+  const ru = (tx - cx0) / Math.max(1e-5, cx1 - cx0);
+  const rv = (ty - cy0) / Math.max(1e-5, cy1 - cy0);
+  let du = ru, dv = rv;
+  if (state.rotation === 90) { du = 1.0 - rv; dv = ru; }
+  else if (state.rotation === 180) { du = 1.0 - ru; dv = 1.0 - rv; }
+  else if (state.rotation === 270) { du = rv; dv = 1.0 - ru; }
+  return {
+    x: ((du - 0.5) * fitW * state.view.zoom + 0.5 + state.view.panX / cw) * cw,
+    y: ((dv - 0.5) * fitH * state.view.zoom + 0.5 + state.view.panY / ch) * ch,
+  };
+}
+
+// 12 vec4f = 48 floats = 192 bytes
+function buildUniformFloatArray() {
+  const s = state.stats;
+  const g = state.grade;
+  const m = s?.crosstalk_matrix || [[1,0,0],[0,1,0],[0,0,1]];
+  const wb = s?.wb_density_shift || [0,0,0];
+  const anc = s?.anchors || { t_base: [1,1,1], d_black: [0,0,0], d_white: [1,1,1] };
+  const isNeg = (s?.film_type || "negative") === "negative" ? 1.0 : 0.0;
+  const { cw, ch, fitW, fitH } = getFitParams();
+  const [cx0, cy0, cx1, cy1] = getCropRectNorm();
+  const rotStep = Math.round(state.rotation / 90) % 4;
+
+  return new Float32Array([
+    anc.t_base[0], anc.t_base[1], anc.t_base[2], isNeg,
+    anc.d_black[0], anc.d_black[1], anc.d_black[2], g.black_point ?? 0,
+    anc.d_white[0], anc.d_white[1], anc.d_white[2], g.white_point ?? 1,
+    m[0][0], m[0][1], m[0][2], g.exposure_ev ?? 0,
+    m[1][0], m[1][1], m[1][2], (g.gamma_contrast ?? 1.55) * (g.contrast ?? 1.0),
+    m[2][0], m[2][1], m[2][2], g.saturation ?? 1.0,
+    wb[0], wb[1], wb[2], g.temperature ?? 0,
+    g.tint ?? 0, g.toe_softness ?? 0.055, g.shoulder_rolloff ?? 1.08, (state.showDirty || state.spaceHeld) ? 1 : 0,
+    state.showMask ? state.maskAlpha : 0, state.splitMode ? state.splitPos : -1, state.view.zoom, state.view.panX / Math.max(1, cw),
+    state.view.panY / Math.max(1, ch), fitW, fitH, g.sharpen ?? 0.25,
+    state.texW, state.texH, rotStep, 0,
+    cx0, cy0, cx1, cy1,
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// WebGPU Renderer (native rgba16uint -> zero JS bloat, full 23.5MP 16-bit!)
+// ---------------------------------------------------------------------------
+async function initWebGPU() {
+  if (!navigator.gpu) return null;
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return null;
+  const device = await adapter.requestDevice({
+    requiredLimits: {
+      maxTextureDimension2D: Math.min(8192, adapter.limits.maxTextureDimension2D),
+    },
+  });
+  const context = gpuCanvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: "opaque" });
+
+  const shader = device.createShaderModule({
+    code: /* wgsl */`
+      struct Params {
+        v0: vec4f, v1: vec4f, v2: vec4f, v3: vec4f,
+        v4: vec4f, v5: vec4f, v6: vec4f, v7: vec4f,
+        v8: vec4f, v9: vec4f, v10: vec4f, v11: vec4f,
+      };
+      @group(0) @binding(0) var<uniform> P: Params;
+      @group(0) @binding(1) var texClean: texture_2d<u32>;
+      @group(0) @binding(2) var texDirty: texture_2d<u32>;
+
+      struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+      @vertex fn vs(@builtin(vertex_index) idx: u32) -> VOut {
+        var pts = array<vec2f, 3>(vec2f(-1,-1), vec2f(3,-1), vec2f(-1,3));
+        let p = pts[idx];
+        var o: VOut;
+        o.pos = vec4f(p, 0.0, 1.0);
+        o.uv = vec2f(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+        return o;
+      }
+
+      fn loadF(tex: texture_2d<u32>, coord: vec2i, mx: vec2i) -> vec4f {
+        return vec4f(textureLoad(tex, clamp(coord, vec2i(0), mx), 0)) / 65535.0;
+      }
+
+      fn sampleBilinear(tex: texture_2d<u32>, uv: vec2f, dim: vec2f) -> vec4f {
+        let fc = uv * dim - vec2f(0.5);
+        let i0 = vec2i(floor(fc));
+        let f = fract(fc);
+        let mx = vec2i(dim) - vec2i(1);
+        let c00 = loadF(tex, i0, mx);
+        let c10 = loadF(tex, i0 + vec2i(1,0), mx);
+        let c01 = loadF(tex, i0 + vec2i(0,1), mx);
+        let c11 = loadF(tex, i0 + vec2i(1,1), mx);
+        return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+      }
+
+      fn gradePixel(rgbIn: vec3f) -> vec3f {
+        var yLin = rgbIn;
+        if (P.v0.w > 0.5) {
+          let d = clamp(-log(max(rgbIn, vec3f(1e-5)) / max(P.v0.xyz, vec3f(1e-4))) / log(10.0), vec3f(-0.05), vec3f(3.8));
+          let dCorr = vec3f(dot(P.v3.xyz, d), dot(P.v4.xyz, d), dot(P.v5.xyz, d)) + P.v6.xyz;
+          let tt = vec3f(0.08 * P.v6.w + 0.04 * P.v7.x, -0.06 * P.v7.x, -0.08 * P.v6.w + 0.04 * P.v7.x);
+          let span = max(P.v2.xyz - P.v1.xyz, vec3f(0.35)) * max(0.4, P.v2.w);
+          let xNorm = (dCorr + tt - P.v1.xyz) / span - vec3f(P.v1.w);
+          let xPos = clamp(xNorm * pow(2.0, P.v3.w * 0.55), vec3f(0.0), vec3f(1.35));
+          let g = max(0.3, P.v4.w);
+          let xp = pow(max(xPos, vec3f(0.0)), vec3f(g));
+          let sh = P.v7.z * max(vec3f(1.0) - xPos, vec3f(0.0)) + vec3f(P.v7.y);
+          yLin = clamp(xp / (xp + pow(max(sh, vec3f(0.0)), vec3f(g)) + vec3f(1e-6)), vec3f(0.0), vec3f(1.0));
+          let lum = dot(yLin, vec3f(0.2126, 0.7152, 0.0722));
+          yLin = clamp(vec3f(lum) + (yLin - vec3f(lum)) * P.v5.w, vec3f(0.0), vec3f(1.0));
+        }
+        let lo = yLin * 12.92;
+        let hi = 1.055 * pow(max(yLin, vec3f(1e-7)), vec3f(1.0 / 2.4)) - vec3f(0.055);
+        return clamp(select(hi, lo, yLin <= vec3f(0.0031308)), vec3f(0.0), vec3f(1.0));
+      }
+
+      @fragment fn fs(inp: VOut) -> @location(0) vec4f {
+        let centered = (inp.uv - vec2f(0.5) - vec2f(P.v8.w, P.v9.x)) / vec2f(P.v9.y * P.v8.z, P.v9.z * P.v8.z);
+        let duv = centered + vec2f(0.5);
+        if (duv.x < 0.0 || duv.x > 1.0 || duv.y < 0.0 || duv.y > 1.0) {
+          return vec4f(0.035, 0.043, 0.055, 1.0);
+        }
+        var ruv = duv;
+        let rs = i32(round(P.v10.z));
+        if (rs == 1) { ruv = vec2f(duv.y, 1.0 - duv.x); }
+        else if (rs == 2) { ruv = vec2f(1.0 - duv.x, 1.0 - duv.y); }
+        else if (rs == 3) { ruv = vec2f(1.0 - duv.y, duv.x); }
+        let iuv = P.v11.xy + ruv * (P.v11.zw - P.v11.xy);
+
+        let dim = P.v10.xy;
+        let clean = sampleBilinear(texClean, iuv, dim);
+        let dirty = sampleBilinear(texDirty, iuv, dim);
+        let useDirty = (P.v7.w > 0.5) || (P.v8.y >= 0.0 && inp.uv.x < P.v8.y);
+        var col = gradePixel(select(clean.rgb, dirty.rgb, useDirty));
+
+        // Real-time subtle USM sharpening in graded sRGB space
+        let shAmt = P.v9.w;
+        if (shAmt > 0.01) {
+          let tx = vec2f(1.0 / dim.x, 0.0);
+          let ty = vec2f(0.0, 1.0 / dim.y);
+          var n1 = sampleBilinear(texClean, iuv + tx, dim).rgb;
+          var n2 = sampleBilinear(texClean, iuv - tx, dim).rgb;
+          var n3 = sampleBilinear(texClean, iuv + ty, dim).rgb;
+          var n4 = sampleBilinear(texClean, iuv - ty, dim).rgb;
+          if (useDirty) {
+            n1 = sampleBilinear(texDirty, iuv + tx, dim).rgb;
+            n2 = sampleBilinear(texDirty, iuv - tx, dim).rgb;
+            n3 = sampleBilinear(texDirty, iuv + ty, dim).rgb;
+            n4 = sampleBilinear(texDirty, iuv - ty, dim).rgb;
+          }
+          let blur = (gradePixel(n1) + gradePixel(n2) + gradePixel(n3) + gradePixel(n4)) * 0.25;
+          col = clamp(col + (col - blur) * shAmt, vec3f(0.0), vec3f(1.0));
+        }
+
+        if (P.v8.x > 0.0 && !useDirty) {
+          col = mix(col, vec3f(1.0, 0.1, 0.12), clean.a * P.v8.x);
+        }
+        if (P.v8.y >= 0.0 && abs(inp.uv.x - P.v8.y) < 0.0012) {
+          col = vec3f(0.94, 0.65, 0.0);
+        }
+        return vec4f(col, 1.0);
+      }
+    `
+  });
+
+  const pipeline = device.createRenderPipeline({
+    layout: "auto",
+    vertex: { module: shader, entryPoint: "vs" },
+    fragment: { module: shader, entryPoint: "fs", targets: [{ format }] },
+    primitive: { topology: "triangle-list" },
+  });
+
+  const uniformBuf = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const makeTex = (w, h, u16Buf) => {
+    const tex = device.createTexture({
+      size: [w, h], format: "rgba16uint",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture: tex }, u16Buf, { bytesPerRow: w * 8 }, [w, h]);
+    return tex;
+  };
+  let texClean = makeTex(1, 1, new Uint16Array([0,0,0,0]).buffer);
+  let texDirty = makeTex(1, 1, new Uint16Array([0,0,0,65535]).buffer);
+  let bindGroup = null;
+  const rebuildBind = () => {
+    bindGroup = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: uniformBuf } },
+        { binding: 1, resource: texClean.createView() },
+        { binding: 2, resource: texDirty.createView() },
+      ],
+    });
+  };
+  rebuildBind();
+
+  return {
+    name: "WebGPU (16-bit)",
+    uploadClean(w, h, u16Buf) { texClean.destroy(); texClean = makeTex(w, h, u16Buf); rebuildBind(); },
+    uploadDirty(w, h, u16Buf) { texDirty.destroy(); texDirty = makeTex(w, h, u16Buf); rebuildBind(); },
+    render(u) {
+      device.queue.writeBuffer(uniformBuf, 0, u);
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginRenderPass({
+        colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0.035, g: 0.043, b: 0.055, a: 1 } }],
+      });
+      pass.setPipeline(pipeline); pass.setBindGroup(0, bindGroup); pass.draw(3); pass.end();
+      device.queue.submit([enc.finish()]);
+    },
+  };
+}
+
+function initWebGL2() {
+  const gl = gpuCanvas.getContext("webgl2", { antialias: false });
+  if (!gl) return null;
+  const vs = `#version 300 es
+    out vec2 vUv;
+    void main() {
+      vec2 pts[3] = vec2[3](vec2(-1,-1), vec2(3,-1), vec2(-1,3));
+      vec2 p = pts[gl_VertexID];
+      gl_Position = vec4(p, 0.0, 1.0);
+      vUv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    }`;
+  const fs = `#version 300 es
+    precision highp float;
+    in vec2 vUv; out vec4 outColor;
+    uniform sampler2D uClean; uniform sampler2D uDirty; uniform vec4 P[12];
+    vec4 sampleBil(sampler2D t, vec2 uv, vec2 dim) {
+      vec2 fc = uv * dim - 0.5; ivec2 i0 = ivec2(floor(fc)); vec2 f = fract(fc); ivec2 mx = ivec2(dim) - ivec2(1);
+      return mix(mix(texelFetch(t, clamp(i0, ivec2(0), mx), 0), texelFetch(t, clamp(i0 + ivec2(1,0), ivec2(0), mx), 0), f.x),
+                 mix(texelFetch(t, clamp(i0 + ivec2(0,1), ivec2(0), mx), 0), texelFetch(t, clamp(i0 + ivec2(1,1), ivec2(0), mx), 0), f.x), f.y);
+    }
+    vec3 gradePixel(vec3 rgbIn) {
+      vec3 yLin = rgbIn;
+      if (P[0].w > 0.5) {
+        vec3 d = clamp(-log(max(rgbIn, vec3(1e-5)) / max(P[0].xyz, vec3(1e-4))) / log(10.0), vec3(-0.05), vec3(3.8));
+        vec3 dCorr = vec3(dot(P[3].xyz, d), dot(P[4].xyz, d), dot(P[5].xyz, d)) + P[6].xyz;
+        vec3 tt = vec3(0.08 * P[6].w + 0.04 * P[7].x, -0.06 * P[7].x, -0.08 * P[6].w + 0.04 * P[7].x);
+        vec3 span = max(P[2].xyz - P[1].xyz, vec3(0.35)) * max(0.4, P[2].w);
+        vec3 xPos = clamp(((dCorr + tt - P[1].xyz) / span - vec3(P[1].w)) * pow(2.0, P[3].w * 0.55), vec3(0.0), vec3(1.35));
+        float g = max(0.3, P[4].w);
+        vec3 xp = pow(max(xPos, vec3(0.0)), vec3(g));
+        yLin = clamp(xp / (xp + pow(max(P[7].z * max(vec3(1.0) - xPos, vec3(0.0)) + P[7].y, vec3(0.0)), vec3(g)) + vec3(1e-6)), vec3(0.0), vec3(1.0));
+        float lum = dot(yLin, vec3(0.2126, 0.7152, 0.0722));
+        yLin = clamp(vec3(lum) + (yLin - vec3(lum)) * P[5].w, vec3(0.0), vec3(1.0));
+      }
+      vec3 lo = yLin * 12.92;
+      vec3 hi = 1.055 * pow(max(yLin, vec3(1e-7)), vec3(1.0 / 2.4)) - vec3(0.055);
+      return clamp(mix(hi, lo, vec3(lessThanEqual(yLin, vec3(0.0031308)))), vec3(0.0), vec3(1.0));
+    }
+    void main() {
+      vec2 duv = (vUv - 0.5 - vec2(P[8].w, P[9].x)) / vec2(P[9].y * P[8].z, P[9].z * P[8].z) + 0.5;
+      if (duv.x < 0.0 || duv.x > 1.0 || duv.y < 0.0 || duv.y > 1.0) { outColor = vec4(0.035, 0.043, 0.055, 1.0); return; }
+      int rs = int(floor(P[10].z + 0.5));
+      vec2 ruv = duv;
+      if (rs == 1) ruv = vec2(duv.y, 1.0 - duv.x);
+      else if (rs == 2) ruv = vec2(1.0 - duv.x, 1.0 - duv.y);
+      else if (rs == 3) ruv = vec2(1.0 - duv.y, duv.x);
+      vec2 iuv = P[11].xy + ruv * (P[11].zw - P[11].xy);
+      vec4 clean = sampleBil(uClean, iuv, P[10].xy);
+      vec4 dirty = sampleBil(uDirty, iuv, P[10].xy);
+      bool useDirty = (P[7].w > 0.5) || (P[8].y >= 0.0 && vUv.x < P[8].y);
+      vec3 col = gradePixel(useDirty ? dirty.rgb : clean.rgb);
+      if (P[8].x > 0.0 && !useDirty) col = mix(col, vec3(1.0, 0.1, 0.12), clean.a * P[8].x);
+      if (P[8].y >= 0.0 && abs(vUv.x - P[8].y) < 0.0012) col = vec3(0.94, 0.65, 0.0);
+      outColor = vec4(col, 1.0);
+    }`;
+  const compile = (type, src) => {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.uniform1i(gl.getUniformLocation(prog, "uClean"), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, "uDirty"), 1);
+  const uPLoc = gl.getUniformLocation(prog, "P");
+  const makeTex = (unit) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const texClean = makeTex(0), texDirty = makeTex(1);
+  const toF32 = (buf) => { const u = new Uint16Array(buf), f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = u[i] / 65535; return f; };
+  return {
+    name: "WebGL2 (FP32)",
+    uploadClean(w, h, buf) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texClean); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, toF32(buf)); },
+    uploadDirty(w, h, buf) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texDirty); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, toF32(buf)); },
+    render(u) { gl.viewport(0, 0, gpuCanvas.width, gpuCanvas.height); gl.useProgram(prog); gl.uniform4fv(uPLoc, u); gl.drawArrays(gl.TRIANGLES, 0, 3); },
+  };
+}
+
+function resizeCanvases() {
+  const vp = document.getElementById("viewport");
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.floor(vp.clientWidth * dpr));
+  const h = Math.max(1, Math.floor(vp.clientHeight * dpr));
+  if (gpuCanvas.width !== w || gpuCanvas.height !== h) {
+    gpuCanvas.width = w; gpuCanvas.height = h;
+    overlayCanvas.width = w; overlayCanvas.height = h;
+  }
+}
+
+function drawOverlay() {
+  const { cw, ch, fitH, dpr } = getFitParams();
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.clearRect(0, 0, cw, ch);
+  const drawZones = (zones, stroke, fill) => {
+    for (const z of zones) {
+      const p = texNormToScreen(z.x, z.y);
+      const rPx = z.r * fitH * state.view.zoom * ch * 1.15;
+      octx.beginPath(); octx.arc(p.x, p.y, rPx, 0, Math.PI * 2);
+      octx.fillStyle = fill; octx.fill();
+      octx.strokeStyle = stroke; octx.lineWidth = 1; octx.stroke();
+    }
+  };
+  drawZones(state.pendingErase, "rgba(63,185,80,0.8)", "rgba(63,185,80,0.22)");
+  drawZones(state.pendingAdd, "rgba(248,81,73,0.9)", "rgba(248,81,73,0.28)");
+  if (state.tool !== "view" && state.mouseScreen) {
+    const rPx = state.brushRad * fitH * state.view.zoom * ch * 1.15;
+    octx.beginPath(); octx.arc(state.mouseScreen.x, state.mouseScreen.y, rPx, 0, Math.PI * 2);
+    octx.strokeStyle = state.tool === "erase" ? "#3fb950" : "#f85149";
+    octx.lineWidth = 1.5; octx.stroke();
+  }
+}
+
+function frameLoop() {
+  resizeCanvases();
+  if (state.backend) state.backend.render(buildUniformFloatArray());
+  drawOverlay();
+  if (state.histDirty) drawHistogram();
+  state.fpsFrames++;
+  const now = performance.now();
+  if (now - state.fpsTime >= 500) {
+    document.getElementById("fpsPill").textContent = `${Math.round((state.fpsFrames * 1000) / (now - state.fpsTime))} FPS`;
+    state.fpsFrames = 0; state.fpsTime = now;
+  }
+  requestAnimationFrame(frameLoop);
+}
+
+// ---------------------------------------------------------------------------
+// UI wiring
+// ---------------------------------------------------------------------------
+function renderSliders() {
+  const c = document.getElementById("slidersContainer");
+  c.innerHTML = "";
+  for (const def of SLIDER_DEFS) {
+    const val = state.grade[def.key] ?? def.def;
+    const row = document.createElement("div");
+    row.className = "slider-row";
+    row.innerHTML = `
+      <div class="slider-hdr"><span>${def.label}</span><span id="val_${def.key}">${Number(val).toFixed(def.step < 0.01 ? 3 : 2)}</span></div>
+      <input type="range" id="sl_${def.key}" min="${def.min}" max="${def.max}" step="${def.step}" value="${val}" />
+    `;
+    c.appendChild(row);
+    const sl = row.querySelector("input"), vl = row.querySelector(`#val_${def.key}`);
+    sl.addEventListener("input", () => {
+      const v = parseFloat(sl.value);
+      state.grade[def.key] = v;
+      vl.textContent = v.toFixed(def.step < 0.01 ? 3 : 2);
+      state.histDirty = true;
+    });
+  }
+}
+
+function syncSlidersFromGrade() {
+  for (const def of SLIDER_DEFS) {
+    const sl = document.getElementById(`sl_${def.key}`), vl = document.getElementById(`val_${def.key}`);
+    const v = state.grade[def.key] ?? def.def;
+    if (sl) sl.value = v;
+    if (vl) vl.textContent = Number(v).toFixed(def.step < 0.01 ? 3 : 2);
+  }
+  state.histDirty = true;
+}
+
+function renderStats() {
+  const s = state.stats;
+  if (!s) return;
+  const sh = s.estimated_ir_shift_px || { dx: 0, dy: 0 };
+  const r2 = s.dye_leakage_model?.r2 ?? "—";
+  const ms = s.last_refine_ms ?? s.timing_ms?.total_gpu ?? "—";
+  document.getElementById("statsGrid").innerHTML = `
+    <span>扫描原生</span><b>${s.resolution}</b>
+    <span>GPU 耗时</span><b>${ms} ms</b>
+    <span>显存峰值</span><b>${s.peak_vram_mb} MB</b>
+    <span>IR 偏移</span><b>${sh.dx}, ${sh.dy} px</b>
+    <span>漏光 R²</span><b>${r2}</b>
+    <span>掩码占比</span><b>${s.dust_mask_coverage_active_pct}%</b>
+  `;
+  document.getElementById("lamaBadge").textContent = s.lama_enabled ? `${s.lama_tiles ?? 0} 块` : "关闭";
+  document.getElementById("rotLabel").textContent = `${state.rotation}°`;
+  document.getElementById("btnApplyBrush").textContent = `应用笔刷 (${state.pendingErase.length + state.pendingAdd.length})`;
+  document.getElementById("histTexInfo").textContent = `${state.texW}×${state.texH} 纹理`;
+}
+
+function renderFrameList() {
+  const el = document.getElementById("frameList");
+  document.getElementById("frameCount").textContent = String(state.frames.length);
+  el.innerHTML = "";
+  for (const f of state.frames) {
+    const card = document.createElement("div");
+    card.className = "frame-card" + (state.activeFrame === f.frame_index ? " active" : "");
+    card.innerHTML = `
+      <div class="fc-top"><span>第 ${f.frame_index} 帧</span><span>${f.rotation ? f.rotation + "° " : ""}${f.has_ir ? "RGBI" : "RGB"}</span></div>
+      <div class="fc-meta"><span>${f.size_mb} MB</span><span>${f.dust_pct != null ? f.dust_pct + "% 尘" : "未载入"}</span></div>
+    `;
+    card.addEventListener("click", () => loadFrame(f.frame_index));
+    el.appendChild(card);
+  }
+  const maxIdx = state.frames.reduce((m, x) => Math.max(m, x.frame_index), 0);
+  document.getElementById("scanFrameNum").value = String(maxIdx + 1);
+}
+
+async function fetchStatus() {
+  const data = await (await fetch("/api/status")).json();
+  state.profiles = data.profiles || {};
+  state.frames = data.frames || [];
+  state.rollAnchors = data.roll_anchors;
+  state.useLama = data.use_lama ?? true;
+  state.autoCrop = data.auto_crop ?? true;
+  state.cropInsetPx = data.crop_inset_px ?? 8;
+  document.getElementById("chkUseLama").checked = state.useLama;
+  document.getElementById("chkAutoCrop").checked = state.autoCrop;
+  document.getElementById("btnCropToggle").classList.toggle("active", state.autoCrop);
+  document.getElementById("cropInset").value = state.cropInsetPx;
+  document.getElementById("valCropInset").textContent = state.cropInsetPx;
+
+  const ps = document.getElementById("profileSelect");
+  const groups = {};
+  for (const [k, p] of Object.entries(state.profiles)) {
+    const cat = p.category || "其他";
+    if (!groups[cat]) groups[cat] = [];
+    groups[cat].push([k, p]);
+  }
+  ps.innerHTML = Object.entries(groups).map(([cat, list]) =>
+    `<optgroup label="${cat}">${list.map(([k, p]) => `<option value="${k}">${p.name}</option>`).join("")}</optgroup>`
+  ).join("");
+  ps.value = data.roll_profile_key || "vision3_5207";
+  document.getElementById("filmTypeSelect").value = data.roll_film_type || "negative";
+  updateProfileMetaHint(ps.value);
+
+  const dot = document.getElementById("hwDot");
+  const hwText = document.getElementById("hwText");
+  if (data.ok) { dot.classList.remove("off"); hwText.textContent = `${data.inquiry?.product || "LS-5000 ED"}${data.adapter?.adapter_model ? " · " + data.adapter.adapter_model : ""}`; }
+  else { dot.classList.add("off"); hwText.textContent = data.error || "离线"; }
+  if (data.gpu) document.getElementById("gpuPill").textContent = data.gpu.cuda ? `${data.gpu.name.replace("NVIDIA GeForce ", "")} · ${Math.round((data.gpu.vram_total_mb || 0) / 1024)}GB` : "CPU 模式";
+  const rs = document.getElementById("rollSelect");
+  if (rs && Array.isArray(data.rolls)) {
+    rs.innerHTML = data.rolls.map(r => `<option value="${r.name}">${r.name} (${r.frame_count})</option>`).join("");
+    if (data.active_roll) rs.value = data.active_roll;
+  }
+  const pc = data.prescan_count || 0;
+  const lbl = pc > 0 ? `预扫选片 (${pc})` : "预扫选片";
+  document.getElementById("btnOpenPrescan").textContent = lbl;
+  document.getElementById("btnOpenPrescanSide").textContent = lbl;
+  if (data.scan_progress?.active) {
+    renderScanProgress(data.scan_progress);
+    startProgressPoll();
+  }
+  renderFrameList();
+}
+
+async function switchToRoll(rollName) {
+  if (!rollName) return;
+  try {
+    const data = await (await fetch("/api/rolls/switch", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roll_name: rollName, create_if_missing: true }),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    state.activeFrame = null;
+    state.stats = null;
+    state.pendingErase = [];
+    state.pendingAdd = [];
+    psState.selected.clear();
+    psState.sheetImg = null;
+    psState.info = null;
+    await fetchStatus();
+    if (document.getElementById("prescanModal").classList.contains("show")) {
+      await loadPrescanModal();
+    }
+    if (state.frames.length > 0) {
+      await loadFrame(state.frames[0].frame_index);
+    } else {
+      document.getElementById("statsGrid").innerHTML = "<span>状态</span><b>空卷</b>";
+      toast(`已切换到空卷 ${rollName}（双击 扫新卷.bat 或点左下角采片）`);
+    }
+  } catch (err) {
+    toast(`切换胶卷失败: ${err.message}`);
+  }
+}
+
+document.getElementById("rollSelect").onchange = (e) => switchToRoll(e.target.value);
+document.getElementById("btnNewRoll").onclick = () => {
+  const d = new Date();
+  const sug = `roll_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
+  const name = prompt("输入新胶卷目录名（字母/数字/下划线/短横线）:", sug);
+  if (name && name.trim()) switchToRoll(name.trim());
+};
+
+async function refreshTextures(frameIdx, alsoDirty = false) {
+  const md = state.previewMaxDim;
+  const rClean = await fetch(`/api/frames/${frameIdx}/clean_texture?max_dim=${md}&t=${Date.now()}`);
+  if (!rClean.ok) throw new Error(await rClean.text());
+  const w = parseInt(rClean.headers.get("X-Width"), 10);
+  const h = parseInt(rClean.headers.get("X-Height"), 10);
+  state.fullW = parseInt(rClean.headers.get("X-Full-Width"), 10) || w;
+  state.fullH = parseInt(rClean.headers.get("X-Full-Height"), 10) || h;
+  const cleanBuf = await rClean.arrayBuffer();
+  state.texW = w; state.texH = h;
+  state.backend.uploadClean(w, h, cleanBuf);
+  buildHistSample(cleanBuf, w, h);
+
+  if (alsoDirty) {
+    const rDirty = await fetch(`/api/frames/${frameIdx}/dirty_texture?max_dim=${md}&t=${Date.now()}`);
+    if (rDirty.ok) state.backend.uploadDirty(w, h, await rDirty.arrayBuffer());
+  }
+  renderStats();
+}
+
+async function loadFrame(frameIdx, opts = {}) {
+  setLoading(true, `RTX 4090 处理第 ${frameIdx} 帧${state.useLama ? "（含 big-lama）" : ""}…`);
+  try {
+    const resp = await fetch(`/api/frames/${frameIdx}/load`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts),
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error);
+    state.activeFrame = frameIdx;
+    state.stats = data.stats;
+    state.grade = { ...data.stats.grade };
+    state.rotation = data.stats.rotation ?? 0;
+    state.pendingErase = []; state.pendingAdd = [];
+    document.getElementById("profileSelect").value = data.stats.profile_key;
+    document.getElementById("filmTypeSelect").value = data.stats.film_type;
+    document.getElementById("defectTau").value = data.stats.defect_threshold;
+    document.getElementById("valDefectTau").textContent = Number(data.stats.defect_threshold).toFixed(2);
+    syncSlidersFromGrade();
+    await refreshTextures(frameIdx, true);
+    const fResp = await (await fetch("/api/frames")).json();
+    state.frames = fResp.frames || [];
+    renderFrameList();
+  } catch (err) { toast(`载入失败: ${err.message}`); } finally { setLoading(false); }
+}
+
+async function rotateBy(delta) {
+  if (!state.activeFrame) return;
+  state.rotation = (state.rotation + delta + 360) % 360;
+  state.view = { zoom: 1, panX: 0, panY: 0 };
+  await fetch(`/api/frames/${state.activeFrame}/transform`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rotation: state.rotation }),
+  });
+  renderStats();
+  const fResp = await (await fetch("/api/frames")).json();
+  state.frames = fResp.frames || [];
+  renderFrameList();
+}
+
+async function toggleAutoCrop(val) {
+  state.autoCrop = val;
+  document.getElementById("chkAutoCrop").checked = val;
+  document.getElementById("btnCropToggle").classList.toggle("active", val);
+  state.histDirty = true;
+  await fetch(`/api/frames/${state.activeFrame || 1}/transform`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ auto_crop: val, crop_inset_px: state.cropInsetPx }),
+  });
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  ["View", "Erase", "Add"].forEach(k => document.getElementById(`btnTool${k}`).classList.toggle("active", tool === k.toLowerCase()));
+  overlayCanvas.classList.toggle("brush", tool !== "view");
+}
+
+overlayCanvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = overlayCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const oldZ = state.view.zoom;
+  const newZ = Math.min(8, Math.max(0.5, oldZ * (e.deltaY < 0 ? 1.15 : 0.87)));
+  state.view.panX = mx - rect.width / 2 - (mx - rect.width / 2 - state.view.panX) * (newZ / oldZ);
+  state.view.panY = my - rect.height / 2 - (my - rect.height / 2 - state.view.panY) * (newZ / oldZ);
+  state.view.zoom = newZ;
+}, { passive: false });
+
+overlayCanvas.addEventListener("pointerdown", (e) => {
+  const rect = overlayCanvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  if (state.splitMode && Math.abs(sx / rect.width - state.splitPos) < 0.02 && state.tool === "view") { state.isDragging = "split"; return; }
+  if (state.tool !== "view" && e.button === 0 && !e.altKey) { state.isPainting = true; paintAt(sx, sy); return; }
+  state.isDragging = "pan"; state.lastDrag = { x: e.clientX, y: e.clientY }; overlayCanvas.classList.add("grabbing");
+});
+
+overlayCanvas.addEventListener("pointermove", (e) => {
+  const rect = overlayCanvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+  state.mouseScreen = { x: sx, y: sy };
+  if (state.isDragging === "split") { state.splitPos = Math.min(0.98, Math.max(0.02, sx / rect.width)); return; }
+  if (state.isDragging === "pan") {
+    state.view.panX += e.clientX - state.lastDrag.x; state.view.panY += e.clientY - state.lastDrag.y;
+    state.lastDrag = { x: e.clientX, y: e.clientY }; return;
+  }
+  if (state.isPainting) paintAt(sx, sy);
+});
+
+window.addEventListener("pointerup", () => { state.isDragging = false; state.isPainting = false; overlayCanvas.classList.remove("grabbing"); });
+
+function paintAt(sx, sy) {
+  const p = screenToTexNorm(sx, sy);
+  if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
+  const list = state.tool === "erase" ? state.pendingErase : state.pendingAdd;
+  const prev = list[list.length - 1];
+  if (prev && Math.hypot(prev.x - p.x, prev.y - p.y) < state.brushRad * 0.35) return;
+  list.push({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), r: state.brushRad, strength: 1.0 });
+  renderStats();
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); state.spaceHeld = true; }
+  if (e.key === "[") { state.brushRad = Math.max(0.004, state.brushRad - 0.004); document.getElementById("brushRad").value = state.brushRad; document.getElementById("valBrushRad").textContent = state.brushRad.toFixed(3); }
+  if (e.key === "]") { state.brushRad = Math.min(0.08, state.brushRad + 0.004); document.getElementById("brushRad").value = state.brushRad; document.getElementById("valBrushRad").textContent = state.brushRad.toFixed(3); }
+  if (e.key === "0") { state.view = { zoom: 1, panX: 0, panY: 0 }; }
+  if (e.key === "l" || e.key === "L") rotateBy(-90);
+  if (e.key === "r" || e.key === "R") rotateBy(90);
+});
+window.addEventListener("keyup", (e) => { if (e.code === "Space") state.spaceHeld = false; });
+
+document.getElementById("btnZoomFit").onclick = () => { state.view = { zoom: 1, panX: 0, panY: 0 }; };
+document.getElementById("btnZoom100").onclick = () => { state.view.zoom = 2.0; };
+document.getElementById("btnZoom200").onclick = () => { state.view.zoom = 4.0; };
+document.getElementById("btnRotLeft").onclick = () => rotateBy(-90);
+document.getElementById("btnRotRight").onclick = () => rotateBy(90);
+document.getElementById("btnRotLeftSide").onclick = () => rotateBy(-90);
+document.getElementById("btnRotRightSide").onclick = () => rotateBy(90);
+document.getElementById("btnCropToggle").onclick = () => toggleAutoCrop(!state.autoCrop);
+document.getElementById("chkAutoCrop").onchange = (e) => toggleAutoCrop(e.target.checked);
+document.getElementById("cropInset").oninput = (e) => {
+  state.cropInsetPx = parseInt(e.target.value, 10);
+  document.getElementById("valCropInset").textContent = state.cropInsetPx;
+  state.histDirty = true;
+};
+document.getElementById("cropInset").onchange = () => toggleAutoCrop(state.autoCrop);
+
+document.getElementById("previewResSelect").onchange = async (e) => {
+  state.previewMaxDim = parseInt(e.target.value, 10);
+  if (!state.activeFrame) return;
+  setLoading(true, `载入 ${state.previewMaxDim >= 6000 ? "6K 原生 (23.5MP)" : "3K 抗锯齿"} 纹理…`);
+  try { await refreshTextures(state.activeFrame, true); toast(`已切换至 ${state.texW}×${state.texH}`); }
+  catch (err) { toast(`切换失败: ${err.message}`); } finally { setLoading(false); }
+};
+
+document.getElementById("chkUseLama").onchange = async (e) => {
+  state.useLama = e.target.checked;
+  if (!state.activeFrame) return;
+  await fetch(`/api/frames/${state.activeFrame}/transform`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ use_lama: state.useLama }),
+  });
+  setLoading(true, state.useLama ? "正在运行 big-lama 大划痕修复…" : "正在切换回 Pull-Push 快速修补…");
+  try {
+    const data = await (await fetch(`/api/frames/${state.activeFrame}/refine`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    state.stats = data.stats;
+    await refreshTextures(state.activeFrame, false);
+    toast(`已更新 (${data.stats.last_refine_ms} ms, LaMa ${data.stats.lama_tiles} 块)`);
+  } catch (err) { toast(`更新失败: ${err.message}`); } finally { setLoading(false); }
+};
+
+document.getElementById("btnCompare").onclick = (e) => { state.showDirty = !state.showDirty; e.target.classList.toggle("active", state.showDirty); };
+document.getElementById("btnSplit").onclick = (e) => { state.splitMode = !state.splitMode; e.target.classList.toggle("active", state.splitMode); };
+document.getElementById("btnMaskToggle").onclick = (e) => { state.showMask = !state.showMask; e.target.classList.toggle("active", state.showMask); };
+document.getElementById("btnToolView").onclick = () => setTool("view");
+document.getElementById("btnToolErase").onclick = () => setTool("erase");
+document.getElementById("btnToolAdd").onclick = () => setTool("add");
+document.getElementById("maskAlpha").oninput = (e) => { state.maskAlpha = parseFloat(e.target.value); document.getElementById("valMaskAlpha").textContent = state.maskAlpha.toFixed(2); };
+document.getElementById("brushRad").oninput = (e) => { state.brushRad = parseFloat(e.target.value); document.getElementById("valBrushRad").textContent = state.brushRad.toFixed(3); };
+document.getElementById("defectTau").oninput = (e) => { document.getElementById("valDefectTau").textContent = parseFloat(e.target.value).toFixed(2); };
+
+function updateProfileMetaHint(pk) {
+  const el = document.getElementById("profileMetaHint");
+  const p = state.profiles[pk];
+  if (!el || !p) return;
+  const irTag = p.ir_enabled === false ? "关闭 IR" : "启用 IR";
+  const rec = p.recommended_samples ? `推荐 ${p.recommended_samples}x` : "";
+  el.textContent = `${p.process || ""} · ISO ${p.iso || "?"} · ${irTag}${rec ? " · " + rec : ""}${p.grain_note ? " — " + p.grain_note : ""}`;
+}
+
+document.getElementById("profileSelect").onchange = async (e) => {
+  const pk = e.target.value;
+  updateProfileMetaHint(pk);
+  const p = state.profiles[pk];
+  const ftSel = document.getElementById("filmTypeSelect");
+  const curFt = ftSel.value;
+  // Auto-align film type when jumping between negative/slide/mono, while preserving user's negative_raw choice!
+  let nextFt = curFt;
+  if (p && p.film_type_default) {
+    if (p.film_type_default === "negative" && curFt === "negative_raw") {
+      nextFt = "negative_raw";
+    } else {
+      nextFt = p.film_type_default;
+    }
+    ftSel.value = nextFt;
+  }
+  if (p && p.recommended_samples) {
+    const ss = document.getElementById("scanSamples");
+    if (ss) ss.value = String(p.recommended_samples);
+  }
+  if (!state.activeFrame) return;
+  await loadFrame(state.activeFrame, { profile_key: pk, film_type: nextFt });
+};
+document.getElementById("filmTypeSelect").onchange = async (e) => {
+  if (!state.activeFrame) return;
+  await loadFrame(state.activeFrame, { profile_key: document.getElementById("profileSelect").value, film_type: e.target.value });
+};
+document.getElementById("btnResetGrade").onclick = () => {
+  const p = state.profiles[document.getElementById("profileSelect").value]; if (!p) return;
+  state.grade = {
+    exposure_ev: p.exposure_ev, contrast: 1.0, temperature: 0.0, tint: 0.0,
+    saturation: p.saturation, black_point: 0.0, white_point: 1.0,
+    toe_softness: p.toe_softness, shoulder_rolloff: p.shoulder_rolloff, gamma_contrast: p.gamma_contrast, sharpen: 0.25,
+  };
+  syncSlidersFromGrade();
+};
+document.getElementById("btnApplyBrush").onclick = async () => {
+  if (!state.activeFrame || (!state.pendingErase.length && !state.pendingAdd.length)) { toast("请先用擦除/补标笔刷涂抹区域"); return; }
+  setLoading(true, "RTX 4090 全分辨率重绘中…");
+  try {
+    const data = await (await fetch(`/api/frames/${state.activeFrame}/refine`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ erase_zones: state.pendingErase, add_zones: state.pendingAdd }),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    state.stats = data.stats; state.pendingErase = []; state.pendingAdd = [];
+    await refreshTextures(state.activeFrame, false);
+    toast(`全分辨率重绘完成 (${data.stats.last_refine_ms} ms)`);
+  } catch (err) { toast(`重绘失败: ${err.message}`); } finally { setLoading(false); }
+};
+document.getElementById("btnRecomputeMask").onclick = async () => {
+  if (!state.activeFrame) return;
+  const dt = parseFloat(document.getElementById("defectTau").value);
+  setLoading(true, `按 τ=${dt.toFixed(2)} 重算掩码…`);
+  try {
+    const data = await (await fetch(`/api/frames/${state.activeFrame}/refine`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ defect_threshold: dt }),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    state.stats = data.stats;
+    await refreshTextures(state.activeFrame, false);
+    toast(`掩码占比已更新为 ${data.stats.dust_mask_coverage_active_pct}%`);
+  } catch (err) { toast(`重算失败: ${err.message}`); } finally { setLoading(false); }
+};
+document.getElementById("btnResetMask").onclick = async () => {
+  if (!state.activeFrame) return;
+  state.pendingErase = []; state.pendingAdd = [];
+  setLoading(true, "重置 IR 掩码…");
+  try {
+    const data = await (await fetch(`/api/frames/${state.activeFrame}/refine`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true }),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    state.stats = data.stats;
+    await refreshTextures(state.activeFrame, false);
+    toast("已清空手工笔刷");
+  } catch (err) { toast(`重置失败: ${err.message}`); } finally { setLoading(false); }
+};
+document.getElementById("btnSaveGrade").onclick = async () => {
+  if (!state.activeFrame) return;
+  await fetch(`/api/frames/${state.activeFrame}/grade`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grade: { ...state.grade, profile_key: document.getElementById("profileSelect").value } }),
+  });
+  toast(`已保存第 ${state.activeFrame} 帧调色`);
+};
+document.getElementById("btnApplyRollGrade").onclick = async () => {
+  if (!state.activeFrame) return;
+  await fetch(`/api/frames/${state.activeFrame}/grade`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ apply_to_roll: true, grade: { ...state.grade, profile_key: document.getElementById("profileSelect").value } }),
+  });
+  toast("已应用当前调色至整卷所有帧");
+};
+document.getElementById("btnLockAnchors").onclick = async () => {
+  if (!state.activeFrame) return;
+  const data = await (await fetch(`/api/roll/lock_anchors/${state.activeFrame}`, { method: "POST" })).json();
+  if (data.ok) { state.rollAnchors = data.roll_anchors; toast(`已锁定第 ${state.activeFrame} 帧片基与黑白场`); }
+};
+document.getElementById("btnClearAnchors").onclick = async () => {
+  await fetch("/api/roll/clear_anchors", { method: "POST" });
+  state.rollAnchors = null; toast("已解除整卷片基锁定");
+};
+document.getElementById("btnExportFrame").onclick = async () => {
+  if (!state.activeFrame) return;
+  await document.getElementById("btnSaveGrade").onclick();
+  setLoading(true, `导出第 ${state.activeFrame} 帧 16-bit TIFF…`);
+  try {
+    const data = await (await fetch(`/api/frames/${state.activeFrame}/export`, { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.error);
+    toast(`已导出 ${data.shape[1]}×${data.shape[0]}: ${data.tiff_path}`);
+  } catch (err) { toast(`导出失败: ${err.message}`); } finally { setLoading(false); }
+};
+document.getElementById("btnExportRoll").onclick = async () => {
+  setLoading(true, "正在批量导出整卷 16-bit TIFF…");
+  try {
+    const data = await (await fetch("/api/roll/export", { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.error);
+    toast(`已导出 ${data.count} 帧至 ${data.out_dir}`);
+  } catch (err) { toast(`导出失败: ${err.message}`); } finally { setLoading(false); }
+};
+document.getElementById("btnRefreshFrames").onclick = async () => { await fetchStatus(); toast("已刷新帧列表"); };
+document.getElementById("btnScanNext").onclick = async () => {
+  const fi = parseInt(document.getElementById("scanFrameNum").value, 10);
+  const samples = parseInt(document.getElementById("scanSamples").value, 10);
+  setLoading(true, `nkscan 正在采集第 ${fi} 帧 (${samples}x 采样)…`);
+  startProgressPoll();
+  try {
+    const data = await (await fetch("/api/scan/frame", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frame_index: fi, samples, dpi: 4000, film: document.getElementById("filmTypeSelect").value }),
+    })).json();
+    if (!data.ok) throw new Error(data.error);
+    toast(`第 ${fi} 帧采集完成` + (data.ir_path ? " (含 IR)" : ""));
+    await fetchStatus(); await loadFrame(fi);
+  } catch (err) { toast(`采集失败: ${err.message}`); } finally { setLoading(false); }
+};
+
+// ---------------------------------------------------------------------------
+// Live Scan Progress Polling & Persistent Prescan Contact-Sheet Lightbox
+// ---------------------------------------------------------------------------
+let _progTimer = null;
+let _lastCompletedCount = 0;
+let _wasScanActive = false;
+
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60), r = s % 60;
+  return `${m}m ${String(r).padStart(2, "0")}s`;
+}
+
+function renderScanProgress(p) {
+  const bar = document.getElementById("scanProgBar");
+  const active = !!p.active;
+  bar.classList.toggle("show", active || (p.elapsed_sec > 0 && p.pct >= 0 && _wasScanActive));
+  if (!active && !_wasScanActive) return;
+
+  document.getElementById("spMsg").textContent = p.message || (active ? "正在扫描…" : "已完成");
+  const pctVal = Math.max(0, Math.min(100, Number(p.pct || 0)));
+  document.getElementById("spPct").textContent = `${pctVal.toFixed(1)}%`;
+  document.getElementById("spFill").style.width = `${pctVal}%`;
+  document.getElementById("spPulse").style.animationPlayState = active ? "running" : "paused";
+  document.getElementById("spPulse").style.background = p.error ? "var(--red)" : (active ? "var(--amber)" : "var(--green)");
+  document.getElementById("btnCancelScan").style.display = active ? "inline-block" : "none";
+
+  const bDone = (Number(p.bytes_done || 0) / 1048576).toFixed(1);
+  const bTot = (Number(p.bytes_total || 0) / 1048576).toFixed(1);
+  const rate = Number(p.rate_mb_s || 0);
+  document.getElementById("spBytes").textContent = Number(p.bytes_total || 0) > 0
+    ? `${bDone} / ${bTot} MB${rate > 0 ? " · " + rate.toFixed(2) + " MB/s" : ""}`
+    : (p.frame_total > 1 ? `帧进度 ${p.frame_pos}/${p.frame_total}` : "等待设备数据…");
+  document.getElementById("spPhase").textContent = p.phase ? `${p.phase}${p.pass_number ? " · pass " + p.pass_number : ""}` : "—";
+  document.getElementById("spTime").textContent = `已耗时 ${fmtDuration(p.elapsed_sec)}`;
+}
+
+async function pollScanProgressOnce() {
+  try {
+    const p = await (await fetch("/api/scan/progress")).json();
+    const completedLen = (p.completed_frames || []).length;
+    if (p.active) {
+      _wasScanActive = true;
+      renderScanProgress(p);
+      if (completedLen > _lastCompletedCount) {
+        _lastCompletedCount = completedLen;
+        await fetchStatus();
+        if (document.getElementById("prescanModal").classList.contains("show")) {
+          await loadPrescanModal(false);
+        }
+      }
+    } else if (_wasScanActive) {
+      renderScanProgress(p);
+      _wasScanActive = false;
+      _lastCompletedCount = 0;
+      stopProgressPoll();
+      toast(p.error ? `扫描失败: ${p.error}` : (p.message || "扫描已结束"));
+      await fetchStatus();
+      if (document.getElementById("prescanModal").classList.contains("show")) {
+        await loadPrescanModal(p.kind === "prescan");
+      }
+      setTimeout(() => {
+        if (!_wasScanActive) document.getElementById("scanProgBar").classList.remove("show");
+      }, 4500);
+    } else {
+      stopProgressPoll();
+    }
+  } catch { /* ignore transient poll errors */ }
+}
+
+function startProgressPoll() {
+  if (_progTimer) return;
+  pollScanProgressOnce();
+  _progTimer = setInterval(pollScanProgressOnce, 600);
+}
+
+function stopProgressPoll() {
+  if (_progTimer) { clearInterval(_progTimer); _progTimer = null; }
+}
+
+document.getElementById("btnCancelScan").onclick = async () => {
+  await fetch("/api/scan/cancel", { method: "POST" });
+  toast("已发送中止请求，等待当前数据包完成…");
+};
+
+const psState = {
+  info: null,
+  sheetImg: null,
+  sheetInvert: true,
+  sheetKey: "",
+  rotDeg: 0,
+  selected: new Set(),
+  lastClicked: null,
+};
+
+function updatePsSelectionUI() {
+  const n = psState.selected.size;
+  const dpi = parseInt(document.getElementById("psDpiSelect").value, 10) || 4000;
+  const samples = parseInt(document.getElementById("psSamplesSelect").value, 10) || 4;
+  const ir = document.getElementById("chkPsIR").checked;
+  const scaleDpi = dpi / 4000.0;
+  const perFrameMin = Math.max(0.25, (samples * 0.95 + (ir ? 0.12 : 0)) * scaleDpi);
+  const etaMin = n * perFrameMin;
+  document.getElementById("psEtaPill").textContent = n > 0
+    ? `已选 ${n} 帧 · 预计 ≈ ${etaMin < 1 ? Math.round(etaMin * 60) + " 秒" : etaMin.toFixed(1) + " 分钟"}`
+    : "已选 0 帧";
+  const btn = document.getElementById("btnStartBatchScan");
+  btn.disabled = n === 0;
+  btn.textContent = `高精度扫描已选 (${n} 帧)`;
+  if (psState.info) {
+    document.getElementById("pmStatsPill").textContent = `${psState.info.frame_count} 帧 · 已扫 ${psState.info.scanned_count || 0} · 已选 ${n}`;
+  }
+  document.querySelectorAll(".ps-tile").forEach(tile => {
+    const fi = parseInt(tile.dataset.fi, 10);
+    const sel = psState.selected.has(fi);
+    tile.classList.toggle("selected", sel);
+    const br = tile.querySelector(".ps-badge-r");
+    if (br) {
+      if (sel) { br.className = "ps-badge-r sel"; br.textContent = "已选"; br.style.display = "inline-block"; }
+      else if (tile.dataset.scanned === "1") { br.className = "ps-badge-r done"; br.textContent = "已扫"; br.style.display = "inline-block"; }
+      else { br.style.display = "none"; }
+    }
+  });
+}
+
+function drawPsTileCanvas(cv, fr) {
+  const img = psState.sheetImg;
+  if (!img || !fr) return;
+  const sw = Math.max(1, fr.thumb_x1 - fr.thumb_x0);
+  const sh = img.naturalHeight;
+  const rot = psState.rotDeg % 360;
+  const vertical = rot === 90 || rot === 270;
+  const targetW = 300;
+  const targetH = 200;
+  cv.width = targetW; cv.height = targetH;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#05070a";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.save();
+  ctx.translate(targetW / 2, targetH / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  const srcAspect = vertical ? (sh / sw) : (sw / sh);
+  const dstW = vertical ? targetH : targetW;
+  const dstH = vertical ? targetW : targetH;
+  let dw = dstW, dh = dstH;
+  if (sw / sh > (vertical ? targetH / targetW : targetW / targetH)) { dh = dw / (sw / sh); }
+  else { dw = dh * (sw / sh); }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, fr.thumb_x0, 0, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+}
+
+function renderPrescanGrid() {
+  const empty = document.getElementById("pmEmpty");
+  const grid = document.getElementById("psGrid");
+  const info = psState.info;
+  document.getElementById("pmRollPill").textContent = info?.active_roll || "—";
+  if (!info || !info.has_prescan || !info.frames.length) {
+    empty.style.display = "flex";
+    grid.style.display = "none";
+    document.getElementById("pmStatsPill").textContent = "0 帧";
+    updatePsSelectionUI();
+    return;
+  }
+  empty.style.display = "none";
+  grid.style.display = "grid";
+  grid.innerHTML = "";
+  for (const fr of info.frames) {
+    const tile = document.createElement("div");
+    tile.className = "ps-tile";
+    tile.dataset.fi = String(fr.frame_index);
+    tile.dataset.scanned = fr.scanned ? "1" : "0";
+    tile.innerHTML = `
+      <div class="ps-canvas-wrap">
+        <canvas></canvas>
+        <span class="ps-badge-l">#${String(fr.frame_index).padStart(2, "0")}</span>
+        <span class="ps-badge-r" style="display:none;"></span>
+      </div>
+      <div class="ps-foot">
+        <span>${fr.scanned ? (fr.size_mb + " MB" + (fr.has_ir ? " · IR" : "")) : "未高精度扫描"}</span>
+        ${fr.scanned ? `<button class="ps-open-btn" data-open="${fr.frame_index}">看图</button>` : ""}
+      </div>
+    `;
+    const cv = tile.querySelector("canvas");
+    drawPsTileCanvas(cv, fr);
+    tile.addEventListener("click", async (e) => {
+      const openBtn = e.target.closest("[data-open]");
+      if (openBtn) {
+        e.stopPropagation();
+        document.getElementById("prescanModal").classList.remove("show");
+        await loadFrame(fr.frame_index);
+        return;
+      }
+      if (e.shiftKey && psState.lastClicked != null) {
+        const a = Math.min(psState.lastClicked, fr.frame_index);
+        const b = Math.max(psState.lastClicked, fr.frame_index);
+        for (let k = a; k <= b; k++) psState.selected.add(k);
+      } else {
+        if (psState.selected.has(fr.frame_index)) psState.selected.delete(fr.frame_index);
+        else psState.selected.add(fr.frame_index);
+      }
+      psState.lastClicked = fr.frame_index;
+      updatePsSelectionUI();
+    });
+    grid.appendChild(tile);
+  }
+  updatePsSelectionUI();
+}
+
+async function loadPrescanModal(reloadSheet = true) {
+  try {
+    const info = await (await fetch("/api/prescan")).json();
+    psState.info = info;
+    const inv = document.getElementById("chkPsInvert").checked;
+    const sheetKey = `${info.active_roll}|${info.thumb_mtime}|${inv}`;
+    if (info.has_prescan && (reloadSheet || !psState.sheetImg || psState.sheetKey !== sheetKey)) {
+      const img = new Image();
+      img.decoding = "async";
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = `/api/prescan/sheet.png?invert=${inv ? 1 : 0}&t=${Date.now()}`;
+      });
+      psState.sheetImg = img;
+      psState.sheetKey = sheetKey;
+    }
+    const filmNow = document.getElementById("filmTypeSelect").value;
+    document.getElementById("chkPsIR").checked = filmNow !== "mono";
+    renderPrescanGrid();
+  } catch (err) {
+    toast(`读取预扫图失败: ${err.message}`);
+  }
+}
+
+async function openPrescanModal() {
+  document.getElementById("prescanModal").classList.add("show");
+  await loadPrescanModal(false);
+}
+
+document.getElementById("btnOpenPrescan").onclick = openPrescanModal;
+document.getElementById("btnOpenPrescanSide").onclick = openPrescanModal;
+document.getElementById("btnClosePrescan").onclick = () => document.getElementById("prescanModal").classList.remove("show");
+document.getElementById("prescanModal").addEventListener("click", (e) => {
+  if (e.target.id === "prescanModal") e.target.classList.remove("show");
+});
+document.getElementById("chkPsInvert").onchange = () => loadPrescanModal(true);
+document.getElementById("btnPsRotate").onclick = () => {
+  psState.rotDeg = (psState.rotDeg + 90) % 360;
+  document.getElementById("btnPsRotate").textContent = `旋转预览 ${psState.rotDeg}°`;
+  renderPrescanGrid();
+};
+document.getElementById("btnPsSelUnscanned").onclick = () => {
+  psState.selected.clear();
+  for (const fr of psState.info?.frames || []) if (!fr.scanned) psState.selected.add(fr.frame_index);
+  updatePsSelectionUI();
+};
+document.getElementById("btnPsSelAll").onclick = () => {
+  psState.selected.clear();
+  for (const fr of psState.info?.frames || []) psState.selected.add(fr.frame_index);
+  updatePsSelectionUI();
+};
+document.getElementById("btnPsSelNone").onclick = () => { psState.selected.clear(); updatePsSelectionUI(); };
+["psDpiSelect", "psSamplesSelect", "chkPsIR"].forEach(id => document.getElementById(id).onchange = updatePsSelectionUI);
+
+async function triggerPrescan() {
+  const film = document.getElementById("filmTypeSelect").value;
+  try {
+    const r = await (await fetch("/api/prescan/run", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ film }),
+    })).json();
+    if (!r.ok) throw new Error(r.error);
+    toast("已开始预扫整卷，进度将在上方实时显示");
+    startProgressPoll();
+  } catch (err) { toast(`无法启动预扫: ${err.message}`); }
+}
+document.getElementById("btnRunPrescan").onclick = triggerPrescan;
+document.getElementById("btnRunPrescanEmpty").onclick = triggerPrescan;
+
+document.getElementById("btnStartBatchScan").onclick = async () => {
+  const ids = Array.from(psState.selected).sort((a, b) => a - b);
+  if (!ids.length) return;
+  const payload = {
+    frame_indices: ids,
+    dpi: parseInt(document.getElementById("psDpiSelect").value, 10) || 4000,
+    samples: parseInt(document.getElementById("psSamplesSelect").value, 10) || 4,
+    film: document.getElementById("filmTypeSelect").value,
+    infrared: document.getElementById("chkPsIR").checked,
+    lock_ae: document.getElementById("chkPsLockAE").checked,
+    eject_after: document.getElementById("chkPsEject").checked,
+  };
+  try {
+    const r = await (await fetch("/api/scan/batch", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    })).json();
+    if (!r.ok) throw new Error(r.error);
+    toast(`已启动 ${ids.length} 帧高精度扫描 (${payload.samples}x · ${payload.dpi} DPI)`);
+    startProgressPoll();
+  } catch (err) { toast(`启动批量扫描失败: ${err.message}`); }
+};
+
+let _qwenSuggestedRot = 0;
+
+async function refreshQwenStatus() {
+  const badge = document.getElementById("qwenBadge");
+  try {
+    const d = await (await fetch("/api/qwen4/status")).json();
+    if (d.ok) {
+      badge.textContent = d.elastic_vram ? "Photo HQ · 弹性显存" : "在线";
+      badge.style.color = "var(--amber)";
+    } else {
+      badge.textContent = "离线";
+      badge.style.color = "var(--muted)";
+    }
+  } catch {
+    badge.textContent = "离线";
+    badge.style.color = "var(--muted)";
+  }
+}
+
+document.getElementById("btnQwenInspect").onclick = async () => {
+  if (!state.activeFrame) { toast("请先选择一帧"); return; }
+  const box = document.getElementById("qwenResult");
+  const rotBtn = document.getElementById("btnQwenApplyRot");
+  box.textContent = `本地 Qwen4 正在检视第 ${state.activeFrame} 帧…`;
+  rotBtn.disabled = true;
+  _qwenSuggestedRot = 0;
+  try {
+    const data = await (await fetch(`/api/qwen4/inspect/${state.activeFrame}`, { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.error);
+    const r = data.result;
+    _qwenSuggestedRot = Number(r.rotation_needed_deg || 0);
+    rotBtn.disabled = _qwenSuggestedRot === 0;
+    rotBtn.textContent = _qwenSuggestedRot ? `旋转 ${_qwenSuggestedRot}°` : "应用旋转";
+    box.innerHTML =
+      `<b style="color:var(--text);">${r.subject || "—"}</b> · 评分 <b style="color:var(--amber);">${r.quality_score ?? "—"}/10</b><br>` +
+      `旋转: <b>${_qwenSuggestedRot}°</b> · 采样: <b>${r.recommended_samples ?? "—"}x</b> · AF: (${(r.focus_xy||[0.5,0.5]).map(v=>Number(v).toFixed(2)).join(",")})<br>` +
+      `${r.disable_auto_crop ? '<span style="color:var(--amber);">建议关闭自动裁边</span> · ' : ""}${r.reason || ""}`;
+    toast(`第 ${state.activeFrame} 帧质检完成`);
+  } catch (err) {
+    box.textContent = `失败: ${err.message}`;
+    toast(`Qwen4 质检失败: ${err.message}`);
+  }
+};
+
+document.getElementById("btnQwenApplyRot").onclick = async () => {
+  if (!_qwenSuggestedRot) return;
+  await rotateBy(_qwenSuggestedRot);
+  toast(`已按 Qwen4 建议旋转 ${_qwenSuggestedRot}°`);
+  _qwenSuggestedRot = 0;
+  document.getElementById("btnQwenApplyRot").disabled = true;
+  document.getElementById("btnQwenApplyRot").textContent = "应用旋转";
+};
+
+document.getElementById("btnQwenCropQA").onclick = async () => {
+  if (!state.activeFrame) { toast("请先选择一帧"); return; }
+  const box = document.getElementById("qwenResult");
+  box.textContent = `正在生成第 ${state.activeFrame} 帧 512×512 三联切片并查误杀…`;
+  try {
+    const data = await (await fetch(`/api/qwen4/verify_crop/${state.activeFrame}`, { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.error);
+    const r = data.result;
+    const flagged = r.mask_false_positive || r.smearing_or_halo || r.residual_defect;
+    box.innerHTML =
+      `<b style="color:${flagged ? '#ff8b8b' : '#5ad07a'};">${flagged ? '⚠ 需复查' : '✓ 通过'}</b> · 动作: <b>${r.action}</b> · 置信度 ${r.confidence}<br>` +
+      `局部掩码: ${r.local_mask_pct}% · 位置: [${(r.norm_box_xyxy||[]).join(", ")}]<br>` +
+      `${r.reason || ""}`;
+    toast(flagged ? "发现疑似误杀/涂抹，请查看右侧提示" : "切片质检通过");
+  } catch (err) {
+    box.textContent = `失败: ${err.message}`;
+    toast(`切片质检失败: ${err.message}`);
+  }
+};
+
+document.getElementById("btnQwenPlanRoll").onclick = async () => {
+  const box = document.getElementById("qwenResult");
+  box.textContent = "正在让本地 Qwen4 分析整卷总览图生成扫描计划…";
+  try {
+    const data = await (await fetch("/api/qwen4/plan_roll", { method: "POST" })).json();
+    if (!data.ok) throw new Error(data.error);
+    box.innerHTML =
+      `<b style="color:var(--amber);">✓ 已生成 ${data.frame_count} 帧质量优先计划</b><br>` +
+      `${data.notes || ""}`;
+    toast(`整卷扫描计划已保存 (${data.frame_count} 帧)`);
+  } catch (err) {
+    box.textContent = `失败: ${err.message}`;
+    toast(`整卷规划失败: ${err.message}`);
+  }
+};
+
+(async () => {
+  renderSliders();
+  try { state.backend = await initWebGPU(); } catch (e) { console.warn("WebGPU unavailable, falling back to WebGL2:", e); }
+  if (!state.backend) {
+    try { state.backend = initWebGL2(); } catch (e) { toast("浏览器不支持 WebGPU/WebGL2: " + e.message); }
+  }
+  document.getElementById("rendererPill").textContent = state.backend ? state.backend.name : "无 GPU";
+  requestAnimationFrame(frameLoop);
+  await fetchStatus();
+  refreshQwenStatus();
+  if (state.frames.length > 0) await loadFrame(state.frames[0].frame_index);
+})();
+</script>
+</body>
+</html>
